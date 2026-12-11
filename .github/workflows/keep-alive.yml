@@ -19,7 +19,8 @@ jobs:
       - name: Ping no banco (PostgREST)
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+          # aceita a chave nova (publishable) ou a legada (anon)
+          PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY || secrets.SUPABASE_ANON_KEY }}
         run: |
           curl --fail --silent --show-error --retry 3 --retry-delay 10 \
             -H "apikey: $PUBLISHABLE_KEY" \

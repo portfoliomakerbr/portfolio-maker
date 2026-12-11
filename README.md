@@ -124,7 +124,7 @@ Ele faz uma leitura leve no banco a cada 2 dias. Configure dois secrets no repos
 | Nome | Valor |
 | --- | --- |
 | `SUPABASE_URL` | `https://SEU-PROJETO.supabase.co` |
-| `SUPABASE_PUBLISHABLE_KEY` | a mesma chave de `VITE_SUPABASE_PUBLISHABLE_KEY` |
+| `SUPABASE_PUBLISHABLE_KEY` (ou `SUPABASE_ANON_KEY`) | a mesma chave de `VITE_SUPABASE_PUBLISHABLE_KEY`, ou a anon key legada |
 
 Depois, em **Actions → Keep Supabase alive**, clique em **Run workflow** uma vez para confirmar que está funcionando (o `last-ping.txt` deve ser atualizado). Se o GitHub tiver desativado o agendamento por inatividade, clique em **Enable workflow** antes.
 
