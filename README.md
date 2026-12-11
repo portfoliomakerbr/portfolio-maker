@@ -62,11 +62,10 @@ As configurações ficam em `supabase/migrations/`.
 
 ### 3. Edge Functions
 
-Publique as Edge Functions (`ping` e `login` precisam de `--no-verify-jwt`, porque são chamadas sem o usuário estar autenticado):
+Publique as Edge Functions (`login` precisa de `--no-verify-jwt`, porque é chamada sem o usuário estar autenticado):
 
 ```bash
 supabase functions deploy portfolio-save
-supabase functions deploy ping --no-verify-jwt
 supabase functions deploy login --no-verify-jwt
 ```
 
@@ -118,21 +117,16 @@ http://localhost:5173
 
 O workflow `.github/workflows/keep-alive.yml` pode ser utilizado para evitar que o projeto Supabase gratuito seja pausado por inatividade.
 
-Depois de publicar a função `ping`, configure a URL como secret do repositório no GitHub:
+Ele faz uma leitura leve no banco a cada 2 dias. Configure dois secrets no repositório do GitHub:
 
 **Settings → Secrets and variables → Actions → New repository secret**
 
-Nome:
+| Nome | Valor |
+| --- | --- |
+| `SUPABASE_URL` | `https://SEU-PROJETO.supabase.co` |
+| `SUPABASE_PUBLISHABLE_KEY` | a mesma chave de `VITE_SUPABASE_PUBLISHABLE_KEY` |
 
-```text
-SUPABASE_PING_URL
-```
-
-Valor:
-
-```text
-https://SEU-PROJETO.supabase.co/functions/v1/ping
-```
+Depois, em **Actions → Keep Supabase alive**, clique em **Run workflow** uma vez para confirmar que está funcionando (o `last-ping.txt` deve ser atualizado). Se o GitHub tiver desativado o agendamento por inatividade, clique em **Enable workflow** antes.
 
 A justificativa e os detalhes dessa estratégia estão documentados em [ARCHITECTURE.md](./ARCHITECTURE.md#auto-ping).
 

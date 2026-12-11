@@ -22,8 +22,7 @@ supabase/
 ├── migrations/                # schema + policies, versionadas
 └── functions/
     ├── portfolio-save/         # upsert do portfólio
-    ├── login/                   # login com bloqueio por tentativas erradas
-    └── ping/                   # alvo do auto-ping
+    └── login/                   # login com bloqueio por tentativas erradas
 ```
 
 Sem Pinia: o único estado realmente global do app é a sessão de autenticação, e ela já é bem servida por `provide/inject` (ver tabela abaixo) — adicionar uma lib de store pra isso seria peso morto num app deste tamanho, e a proposta aqui é justamente mostrar a Composition API "pura" fazendo esse trabalho.
@@ -76,7 +75,7 @@ Supabase Auth nativo (`signUp`, `signInWithPassword` via a function `login`, `si
 
 ### Por que só 3 edge functions
 
-O design inicial cogitou 4 (`portfolio-save`, `portfolio-get`, `portfolios-list`, `ping`), mas `portfolio-get` e `portfolios-list` foram descartadas: uma leitura pública com
+O design inicial cogitou 4 (`portfolio-save`, `portfolio-get`, `portfolios-list`, `ping`), mas `portfolio-get` e `portfolios-list` foram descartadas (e `ping` foi removida depois — ver "Auto-ping"): uma leitura pública com
 
 ```ts
 supabase.from('portfolios').select('*, projetos(*), experiencias(*), formacoes_academicas(*), links(*)').eq('username', username)
@@ -86,9 +85,7 @@ já resolve o join em 1 round-trip sob RLS, sem nenhuma lógica de negócio — 
 
 - **`portfolio-save`** (autenticada): identifica o chamador via `supabase.auth.getUser(jwt)`, valida username (formato + lista de rotas reservadas do Vue Router, que o banco não conhece) e unicidade, faz upsert do portfólio e substitui (delete + reinsert) `projetos`/`experiencias`/`formacoes_academicas`/`links`. Usa um client Supabase autenticado com o **JWT do chamador**, não a service-role key — a RLS continua sendo a linha de defesa real; a function só adiciona validação que a RLS não expressa.
 - **`login`** (pública, `--no-verify-jwt`): ver seção "Bloqueio de login" abaixo.
-- **`ping`** (pública, `--no-verify-jwt`): handler trivial, alvo do workflow de keep-alive.
-
-`login` e `ping` precisam do deploy com `--no-verify-jwt` porque são chamadas por quem **ainda não tem sessão** (ou, no caso do `ping`, nenhum cliente Supabase envolvido — é um `curl` puro do GitHub Actions) — sem essa flag, o gateway do Supabase rejeita a requisição por falta de um JWT válido antes mesmo dela chegar no código da function.
+`login` precisa do deploy com `--no-verify-jwt` porque é chamada por quem **ainda não tem sessão** — sem essa flag, o gateway do Supabase rejeita a requisição por falta de um JWT válido antes mesmo dela chegar no código da function.
 
 ### Bloqueio de login por tentativas erradas
 
@@ -124,11 +121,13 @@ O destinatário (`to_email`) é dinâmico — vai o `emailPublico` do portfólio
 
 ## Auto-ping
 
-Projetos gratuitos do Supabase pausam após ~7 dias sem nenhuma requisição de API. A estratégia, em [`.github/workflows/keep-alive.yml`](./.github/workflows/keep-alive.yml):
+Projetos gratuitos do Supabase pausam após ~7 dias de inatividade. A estratégia, em [`.github/workflows/keep-alive.yml`](./.github/workflows/keep-alive.yml):
 
-- `cron: '0 0 */2 * *'` — a cada 2 dias. Bem abaixo da janela de 7 dias (margem para um run perdido) e longe de ser um ping diário/horário desnecessário — o objetivo é eficiência, não máxima frequência.
+- `cron: '17 12 */2 * *'` — a cada 2 dias. Bem abaixo da janela de 7 dias (margem para um run perdido) e longe de ser um ping diário/horário desnecessário. O minuto `17` evita o pico do minuto `0`, quando o GitHub atrasa (ou descarta) runs agendados.
 - `workflow_dispatch` habilitado pra disparo manual/teste.
-- O job faz `curl` na function `ping` **e também commita um `last-ping.txt`** a cada execução.
+- O job faz um `SELECT` leve no Postgres via PostgREST (`/rest/v1/portfolios?select=id&limit=1`, chave publishable no header `apikey`, com retry) **e também commita um `last-ping.txt`** a cada execução.
+
+Por que consulta no banco e não uma edge function: a versão anterior chamava uma function `ping` que só devolvia JSON, sem tocar no Postgres. O Supabase mede inatividade pelo uso do projeto/banco, então uma requisição que nunca chega no banco não é garantia de manter o projeto ativo. A leitura em `portfolios` já é pública por RLS, então não precisa de function nem de chave privilegiada.
 
 Esse commit existe por causa de uma pegadinha real do GitHub Actions: **workflows agendados são desabilitados automaticamente depois de 60 dias sem nenhum commit no repositório** (não 60 dias sem o workflow rodar — sem atividade no repo mesmo). Um repositório de portfólio pessoal facilmente fica meses sem push depois de "pronto", o que silenciosamente desligaria o auto-ping e deixaria o Supabase pausar de novo. Commitar um timestamp a cada execução do próprio workflow conta como atividade no repo e fecha esse loop sem depender de lembrar de mexer no código manualmente.
 
