@@ -2,7 +2,7 @@ name: Keep Supabase alive
 
 on:
   schedule:
-    - cron: '0 0 */2 * *'
+    - cron: '17 12 */2 * *'   # a cada 2 dias, fora do minuto 0 (menos atraso na fila do GitHub)
   workflow_dispatch:
 
 permissions:
@@ -14,11 +14,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Ping Supabase edge function
+      # Consulta real no Postgres via PostgREST. É isso que o Supabase conta
+      # como atividade — uma edge function que não toca no banco pode não contar.
+      - name: Ping no banco (PostgREST)
         env:
-          PING_URL: ${{ secrets.SUPABASE_PING_URL }}
-          PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
-        run: curl --fail --silent --show-error -H "Authorization: Bearer $PUBLISHABLE_KEY" "$PING_URL"
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          # aceita a chave nova (publishable) ou a legada (anon)
+          PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY || secrets.SUPABASE_ANON_KEY }}
+        run: |
+          curl --fail --silent --show-error --retry 3 --retry-delay 10 \
+            -H "apikey: $PUBLISHABLE_KEY" \
+            "$SUPABASE_URL/rest/v1/portfolios?select=id&limit=1"
 
       - name: Registrar timestamp (mantém o repositório "ativo")
         run: |
